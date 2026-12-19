@@ -1,0 +1,17 @@
+
+{
+  "vendors": {
+    "f5": {
+      "enabled": true,
+      "config_file": "vendors/f5.json"
+    },
+    "juniper": {
+      "enabled": true,
+      "config_file": "vendors/juniper.json"
+    },
+    "paloalto": {
+      "enabled": true,
+      "config_file": "vendors/paloalto.json"
+    }
+  }
+}
