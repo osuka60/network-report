@@ -1,0 +1,17 @@
+
+{
+  "sites": [
+    {
+      "id": "site_a",
+      "name": "SITE-A",
+      "enabled": true,
+      "config_directory": "sites/site_a"
+    },
+    {
+      "id": "site_b",
+      "name": "SITE-B",
+      "enabled": false,
+      "config_directory": "sites/site_b"
+    }
+  ]
+}
