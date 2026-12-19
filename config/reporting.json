@@ -1,0 +1,52 @@
+
+{
+  "timezone": "Asia/Jakarta",
+  "aggregation": {
+    "window": "5m",
+    "function": "mean",
+    "create_empty": false
+  },
+  "statistics": {
+    "enabled": [
+      "max",
+      "mean",
+      "p95",
+      "last",
+      "sample_count"
+    ],
+    "p95": {
+      "quantile": 0.95,
+      "method": "estimate_tdigest"
+    }
+  },
+  "calculation": {
+    "rounding": false,
+    "display_decimal_places": 0,
+    "percentage_formula": "used / (used + free) * 100"
+  },
+  "time_range": {
+    "stop_exclusive": true,
+    "require_absolute_time": true
+  },
+  "missing_data": {
+    "treat_as_zero": false,
+    "preserve_as_missing": true
+  },
+  "excel": {
+    "filename_pattern": "Network_Resource_Utilization_{site}_{period}.xlsx",
+    "charts": {
+      "top_n_per_resource": 5
+    },
+    "tables": {
+      "enabled": true,
+      "autofilter": true
+    },
+    "formatting": {
+      "freeze_panes": true
+    },
+    "print": {
+      "orientation": "landscape",
+      "fit_to_width": 1
+    }
+  }
+}

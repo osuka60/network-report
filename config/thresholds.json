@@ -1,0 +1,20 @@
+
+{
+  "global": {
+    "cpu": {
+      "metric_for_status": "p95",
+      "warning": 70,
+      "critical": 85
+    },
+    "memory": {
+      "metric_for_status": "p95",
+      "warning": 70,
+      "critical": 85
+    },
+    "storage": {
+      "metric_for_status": "p95",
+      "warning": 70,
+      "critical": 85
+    }
+  }
+}
