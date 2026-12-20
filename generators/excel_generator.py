@@ -378,6 +378,8 @@ def add_resource_details_sheet(
     devices,
     threshold_config,
     resources=("CPU", "MEMORY"),
+    sheet_title="03 - Resource Details",
+    sheet_index=0,
 ):
 
     """
@@ -388,8 +390,8 @@ def add_resource_details_sheet(
     """
 
     ws = workbook.create_sheet(
-        title="03 - Resource Details",
-        index=0,
+        title=sheet_title,
+        index=sheet_index,
     )
 
     navy = "17365D"
@@ -1855,20 +1857,35 @@ def generate_excel_report(
     # Sheet akan ditambahkan secara bertahap
     workbook.remove(workbook.active)
 
+    # Device Overview
+    add_device_overview_sheet(
+        workbook=workbook,
+        df=df,
+        devices=devices,
+        resources=("CPU", "MEMORY"),
+    )
+    
+    # CPU Details
     add_resource_details_sheet(
         workbook=workbook,
         df=df,
         devices=devices,
         threshold_config=threshold_config,
-        resources=resources,
+        resources=("CPU",),
+        sheet_title="03 - CPU Details",
+        sheet_index=1,
     )
-
-    add_device_overview_sheet(
+    
+    # Memory Details
+    add_resource_details_sheet(
         workbook=workbook,
         df=df,
         devices=devices,
-        resources=resources,
-    )	
+        threshold_config=threshold_config,
+        resources=("MEMORY",),
+        sheet_title="04 - Memory Details",
+        sheet_index=2,
+    )
 
     workbook.save(output_path)
 

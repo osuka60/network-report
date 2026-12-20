@@ -13,7 +13,6 @@ archive readers, processors, threshold processors, and validations.
 """
 
 import argparse
-import calendar
 import sys
 from pathlib import Path
 
@@ -98,182 +97,6 @@ def load_project_config():
     print("Resources  : CPU, MEMORY")
 
     return config, site, loader
-
-
-def read_monthly_memory_archive(year, month):
-    """
-    Membaca Processed Memory Parquet tanpa mewajibkan semua vendor hadir.
-
-    Validasi struktur archive, tipe data, resource, dan identitas tetap
-    mengikuti aturan test_memory_parquet_report.py. Vendor yang seluruh
-    perangkatnya offline boleh tidak muncul pada periode tersebut.
-    """
-    section("7. READ MONTHLY PROCESSED MEMORY ARCHIVE")
-
-    archive_dir = (
-        memory_report.ARCHIVE_ROOT
-        / str(year)
-        / f"{month:02d}"
-        / memory_report.RESOURCE
-    )
-
-    if not archive_dir.exists():
-        fail(f"Archive directory tidak ditemukan: {archive_dir}")
-
-    total_days = calendar.monthrange(year, month)[1]
-    daily_frames = []
-    missing_files = []
-
-    for day in range(1, total_days + 1):
-        file_path = archive_dir / f"{day:02d}_mem.parquet"
-
-        if not file_path.exists():
-            missing_files.append(file_path.name)
-            continue
-
-        daily_df = pd.read_parquet(file_path)
-
-        missing_columns = [
-            column
-            for column in memory_report.REQUIRED_ARCHIVE_COLUMNS
-            if column not in daily_df.columns
-        ]
-        if missing_columns:
-            fail(
-                f"Kolom archive tidak lengkap pada {file_path.name}: "
-                f"{missing_columns}"
-            )
-
-        if daily_df.empty:
-            print(f"{file_path.name:<18} EMPTY - SKIPPED")
-            continue
-
-        daily_df["_archive_file"] = file_path.name
-        daily_frames.append(daily_df)
-
-        print(
-            f"{file_path.name:<18} "
-            f"rows={len(daily_df):>8,}"
-        )
-
-    if missing_files:
-        print("\nMISSING DAILY FILES - SKIPPED")
-        print(", ".join(missing_files))
-
-    if not daily_frames:
-        fail("Tidak ada data Processed Memory yang tersedia.")
-
-    df = pd.concat(daily_frames, ignore_index=True)
-
-    df["hostname"] = df["hostname"].astype(str).str.strip()
-    df["vendor"] = df["vendor"].astype(str).str.lower().str.strip()
-    df["resource"] = df["resource"].astype(str).str.lower().str.strip()
-    df["metric"] = df["metric"].astype(str).str.strip()
-    df["timestamp"] = pd.to_datetime(
-        df["timestamp"],
-        utc=True,
-        errors="coerce",
-    )
-    df["value"] = pd.to_numeric(
-        df["value"],
-        errors="coerce",
-    )
-
-    if df["timestamp"].isna().any():
-        fail("Ditemukan timestamp Memory tidak valid.")
-
-    if df["value"].isna().any():
-        fail("Ditemukan value Memory kosong atau bukan numerik.")
-
-    if (df["hostname"] == "").any():
-        fail("Ditemukan hostname Memory kosong.")
-
-    if (df["metric"] == "").any():
-        fail("Ditemukan metric Memory kosong.")
-
-    actual_vendors = set(df["vendor"].unique())
-    unknown_vendors = actual_vendors - set(memory_report.EXPECTED_VENDORS)
-    if unknown_vendors:
-        fail(
-            "Vendor Memory tidak dikenal: "
-            f"{sorted(unknown_vendors)}"
-        )
-
-    if set(df["resource"].unique()) != {memory_report.RESOURCE}:
-        fail(
-            "Resource archive Memory tidak sesuai. "
-            f"Ditemukan: {sorted(df['resource'].unique())}"
-        )
-
-    print(f"\nTotal calendar days : {total_days}")
-    print(f"Available files     : {len(daily_frames)}")
-    print(f"Missing files       : {len(missing_files)}")
-    print(f"Total rows          : {len(df):,}")
-    print(f"Unique hostnames    : {df['hostname'].nunique()}")
-    print(f"Vendors present     : {sorted(actual_vendors)}")
-
-    if missing_files:
-        print(f"Missing daily files : {len(missing_files)}")
-
-    return df
-
-
-def validate_memory_vendor_metrics(df):
-    """
-    Validasi metric Memory untuk vendor yang benar-benar memiliki data.
-
-    Vendor yang seluruh perangkatnya tidak memiliki sampel pada periode
-    tersebut dilewati. Untuk vendor yang memiliki data, pasangan metric
-    tetap harus sesuai dengan konfigurasi ekspektasi Memory.
-    """
-    section("3. VALIDATE MEMORY VENDOR AND METRIC")
-
-    vendor_counts = df.groupby("hostname")["vendor"].nunique()
-    duplicate_hostnames = vendor_counts[vendor_counts > 1]
-
-    if not duplicate_hostnames.empty:
-        fail(
-            "Hostname Memory digunakan oleh lebih dari satu vendor:\n"
-            f"{duplicate_hostnames.to_string()}"
-        )
-
-    actual_vendors = set(df["vendor"].astype(str).str.lower().unique())
-    expected_metrics = memory_report.EXPECTED_METRICS
-
-    unknown_vendors = actual_vendors - set(expected_metrics)
-    if unknown_vendors:
-        fail(
-            f"Vendor Memory tidak dikenal: {sorted(unknown_vendors)}"
-        )
-
-    for vendor in sorted(actual_vendors):
-        vendor_df = df[df["vendor"].astype(str).str.lower() == vendor]
-        actual = set(vendor_df["metric"].astype(str).unique())
-        expected = expected_metrics[vendor]
-
-        if actual != expected:
-            fail(
-                f"Metric Memory tidak sesuai untuk {vendor}. "
-                f"Expected={sorted(expected)}, Actual={sorted(actual)}"
-            )
-
-        print(
-            f"{vendor:<12} "
-            f"hostnames={vendor_df['hostname'].nunique():>2} "
-            f"metrics={sorted(actual)}"
-        )
-
-    missing_vendors = set(expected_metrics) - actual_vendors
-    if missing_vendors:
-        print(
-            "\nWARNING: Vendor berikut tidak memiliki data Memory "
-            "pada periode ini (dapat terjadi jika seluruh perangkat "
-            "vendor tersebut offline):"
-        )
-        for vendor in sorted(missing_vendors):
-            print("-", vendor)
-
-    print("Memory vendor/metric validation: PASSED")
 
 
 def merge_device_lists(cpu_devices, memory_devices):
@@ -486,11 +309,15 @@ def verify_excel(output_path, expected_cpu_rows, expected_memory_rows):
     print("Excel verification: PASSED")
 
 
+
 def main():
     args = parse_arguments()
     year = args.tahun
     month = args.bulan
-    period = {"label": f"{year}-{month:02d}"}
+
+    period = {
+        "label": f"{year}-{month:02d}"
+    }
 
     section("NETWORK RESOURCE REPORT - CPU AND MEMORY")
     print("Mode       : OFFLINE")
@@ -499,19 +326,26 @@ def main():
     print("Site       :", SITE_ID)
     print("Period     :", period["label"])
 
+    # --------------------------------------------------------
+    # LOAD CONFIGURATION
+    # --------------------------------------------------------
     config, site, loader = load_project_config()
+
     reporting_config = config["reporting"]
     thresholds = config["thresholds"]
 
     # --------------------------------------------------------
-    # CPU: read, resolve, process, threshold.
+    # CPU PROCESS
+    # Menggunakan seluruh fungsi baseline CPU.
     # --------------------------------------------------------
-    section("2. READ MONTHLY CPU ARCHIVE")
+    section("2. CPU REPORT PROCESS")
 
-    cpu_source_df, cpu_missing_files = cpu_report.read_monthly_parquet(
-        year=year,
-        month=month,
-        reporting_config=reporting_config,
+    cpu_source_df, cpu_missing_files = (
+        cpu_report.read_monthly_parquet(
+            year=year,
+            month=month,
+            reporting_config=reporting_config,
+        )
     )
 
     cpu_devices = cpu_report.resolve_devices(
@@ -519,7 +353,9 @@ def main():
         df=cpu_source_df,
     )
 
-    cpu_processed = cpu_report.process_cpu(cpu_source_df)
+    cpu_processed = cpu_report.process_cpu(
+        cpu_source_df
+    )
 
     cpu_thresholded = cpu_report.apply_cpu_threshold(
         processed=cpu_processed,
@@ -531,17 +367,19 @@ def main():
     )
 
     # --------------------------------------------------------
-    # MEMORY: read, resolve, process, independently validate,
-    # and threshold.
+    # MEMORY PROCESS
+    # Menggunakan seluruh fungsi baseline Memory.
     # --------------------------------------------------------
-    section("7. READ MONTHLY MEMORY ARCHIVE")
+    section("3. MEMORY REPORT PROCESS")
 
-    memory_source_df = read_monthly_memory_archive(
+    memory_source_df = memory_report.read_monthly_parquet(
         year=year,
         month=month,
     )
 
-    validate_memory_vendor_metrics(memory_source_df)
+    memory_report.validate_vendor_metrics(
+        memory_source_df
+    )
 
     memory_devices = memory_report.resolve_devices(
         df=memory_source_df,
@@ -562,15 +400,19 @@ def main():
         thresholds=thresholds,
     )
 
-    memory_report.validate_report_dataframe(memory_thresholded)
+    memory_report.validate_report_dataframe(
+        memory_thresholded
+    )
 
-    # Keep only the agreed output columns for concatenation.
-    memory_report_df = memory_thresholded[OUTPUT_COLUMNS].copy()
+    memory_report_df = memory_thresholded[
+        OUTPUT_COLUMNS
+    ].copy()
 
     # --------------------------------------------------------
-    # Combine resource data and device configuration.
+    # COMBINE CPU AND MEMORY REPORT DATA
+    # Penggabungan hanya setelah seluruh proses selesai.
     # --------------------------------------------------------
-    section("8. COMBINE CPU AND MEMORY")
+    section("4. COMBINE CPU AND MEMORY")
 
     combined_df = pd.concat(
         [
@@ -580,7 +422,9 @@ def main():
         ignore_index=True,
     )
 
-    combined_df = validate_combined_report_dataframe(combined_df)
+    combined_df = validate_combined_report_dataframe(
+        combined_df
+    )
 
     devices = merge_device_lists(
         cpu_devices=cpu_devices,
@@ -588,15 +432,18 @@ def main():
     )
 
     print("\nCombined resource summary:")
+
     print(
-        combined_df.groupby(["resource", "status"])
+        combined_df.groupby(
+            ["resource", "status"]
+        )
         .size()
         .unstack(fill_value=0)
         .to_string()
     )
 
     # --------------------------------------------------------
-    # One workbook for both resources.
+    # GENERATE ONE EXCEL WORKBOOK
     # --------------------------------------------------------
     output_path = export_excel(
         df=combined_df,
@@ -607,13 +454,20 @@ def main():
         period=period,
     )
 
+    # --------------------------------------------------------
+    # VERIFY WORKBOOK
+    # --------------------------------------------------------
     verify_excel(
         output_path=output_path,
         expected_cpu_rows=len(cpu_report_df),
         expected_memory_rows=len(memory_report_df),
     )
 
+    # --------------------------------------------------------
+    # FINAL SUMMARY
+    # --------------------------------------------------------
     section("NETWORK RESOURCE REPORT COMPLETED SUCCESSFULLY")
+
     print("Period              :", period["label"])
     print("CPU input rows      :", len(cpu_source_df))
     print("Memory input rows   :", len(memory_source_df))
